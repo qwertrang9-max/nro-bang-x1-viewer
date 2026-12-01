@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NRO Băng — Zoom x1 Resource Viewer</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-badge">x1</div>
+        <div class="brand-text">
+          <h1>NRO Băng — Zoom x1 Viewer</h1>
+          <p class="brand-sub" id="stats-summary">Đang tải danh mục tài nguyên...</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <a class="btn-link" href="x1_list.csv" download="x1_list.csv">Tải CSV</a>
+        <a class="btn-link" href="x1_list.json" download="x1_list.json">Tải JSON</a>
+        <a class="btn-link" href="https://github.com/qwertrang9-max/nro-bang-x1-viewer" target="_blank" rel="noopener">GitHub Repo</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-wrap">
+    <section class="toolbar" aria-label="Bộ lọc tài nguyên">
+      <div class="controls-row">
+        <div class="search-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="m21 21-4.3-4.3"></path>
+          </svg>
+          <input
+            id="search-input"
+            class="input"
+            type="search"
+            placeholder="Tìm theo ID, tên tệp, đường dẫn (vd: 1234, water_flow, mount, ImageMonster)..."
+            autocomplete="off"
+          />
+          <button id="clear-search-btn" class="clear-search hidden" type="button" title="Xóa từ khóa">×</button>
+        </div>
+
+        <select id="variant-filter" class="select" aria-label="Lọc định dạng">
+          <option value="all">Tất cả định dạng</option>
+          <option value="png">Chỉ ảnh PNG</option>
+          <option value="binary">Dữ liệu nhị phân (Data / Frame)</option>
+          <option value="large">Ảnh lớn (&ge; 256px)</option>
+          <option value="medium">Ảnh vừa (65–255px)</option>
+          <option value="small">Ảnh nhỏ (&le; 64px)</option>
+        </select>
+
+        <select id="sort-select" class="select" aria-label="Sắp xếp">
+          <option value="default">Mặc định (Danh mục &amp; ID)</option>
+          <option value="name-asc">Tên / ID tăng dần</option>
+          <option value="name-desc">Tên / ID giảm dần</option>
+          <option value="size-desc">Dung lượng (Lớn &rarr; Nhỏ)</option>
+          <option value="size-asc">Dung lượng (Nhỏ &rarr; Lớn)</option>
+          <option value="dim-desc">Độ phân giải (Lớn &rarr; Nhỏ)</option>
+        </select>
+
+        <select id="page-size-select" class="select" aria-label="Số mục mỗi trang">
+          <option value="60">60 / trang</option>
+          <option value="120" selected>120 / trang</option>
+          <option value="240">240 / trang</option>
+          <option value="480">480 / trang</option>
+        </select>
+
+        <div class="view-toggle" role="group" aria-label="Chế độ hiển thị">
+          <button id="view-grid-btn" type="button" class="active">Lưới</button>
+          <button id="view-table-btn" type="button">Bảng</button>
+        </div>
+      </div>
+
+      <div id="gen-tabs" class="gen-tabs" role="tablist" aria-label="Danh mục Zoom x1"></div>
+    </section>
+
+    <div class="status-bar">
+      <div id="result-count" class="result-count">Đang khởi tạo...</div>
+      <div id="pagination-top" class="pagination"></div>
+    </div>
+
+    <section id="grid-container" class="grid-container" aria-live="polite"></section>
+
+    <section id="table-container" class="table-container hidden" aria-live="polite">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Xem trước</th>
+            <th>ID / Tên tệp</th>
+            <th>Danh mục</th>
+            <th>Kích thước (px)</th>
+            <th>Dung lượng</th>
+            <th>Đường dẫn</th>
+            <th>Tác vụ</th>
+          </tr>
+        </thead>
+        <tbody id="table-body"></tbody>
+      </table>
+    </section>
+
+    <section id="empty-state" class="empty-state hidden">
+      <h3>Không tìm thấy tài nguyên phù hợp</h3>
+      <p>Thử đổi từ khóa tìm kiếm hoặc chọn lại danh mục phía trên.</p>
+      <button id="reset-filters-btn" class="btn btn-primary" type="button">Xóa tất cả bộ lọc</button>
+    </section>
+
+    <nav id="pagination-bottom" class="pagination bottom hidden" aria-label="Phân trang"></nav>
+  </main>
+
+  <div id="inspector-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-dialog">
+      <header class="modal-header">
+        <div class="modal-title-wrap">
+          <div class="modal-title-row">
+            <span id="modal-badge" class="mini-pill cat"></span>
+            <h2 id="modal-title">Asset</h2>
+          </div>
+          <p id="modal-sub" class="modal-sub"></p>
+        </div>
+        <div class="modal-nav">
+          <button id="prev-btn" class="icon-btn" type="button" title="Mục trước (Phím mũi tên trái)">&larr;</button>
+          <button id="next-btn" class="icon-btn" type="button" title="Mục tiếp theo (Phím mũi tên phải)">&rarr;</button>
+          <button id="close-modal-btn" class="icon-btn" type="button" title="Đóng (Esc)">&times;</button>
+        </div>
+      </header>
+
+      <div class="modal-body">
+        <div class="stage-col">
+          <div id="stage-box" class="stage-box bg-checker">
+            <div class="bg-switcher" role="group" aria-label="Nền xem trước">
+              <button class="bg-dot" type="button" data-bg="bg-light" title="Nền sáng"></button>
+              <button class="bg-dot active" type="button" data-bg="bg-checker" title="Nền caro trong suốt"></button>
+              <button class="bg-dot" type="button" data-bg="bg-dark" title="Nền tối"></button>
+            </div>
+            <div id="stage-content"></div>
+          </div>
+
+          <div id="stage-controls" class="stage-controls">
+            <div class="zoom-pills" role="group" aria-label="Thu phóng ảnh">
+              <button class="zoom-pill active" type="button" data-zoom="fit">Fit</button>
+              <button class="zoom-pill" type="button" data-zoom="1">1x</button>
+              <button class="zoom-pill" type="button" data-zoom="2">2x</button>
+              <button class="zoom-pill" type="button" data-zoom="4">4x</button>
+              <button class="zoom-pill" type="button" data-zoom="6">6x</button>
+              <button class="zoom-pill" type="button" data-zoom="8">8x</button>
+            </div>
+            <div class="stage-toggles">
+              <label><input id="pixelated-toggle" type="checkbox" checked /> Pixelated</label>
+              <label><input id="outline-toggle" type="checkbox" /> Viền ảnh</label>
+              <button id="play-anim-btn" class="btn hidden" type="button">Chạy Frame</button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="inspector-sidebar">
+          <dl id="meta-list" class="meta-list"></dl>
+          <div id="related-box" class="related-box hidden">
+            <h4 id="related-title">Liên kết cùng đối tượng</h4>
+            <div id="related-pills" class="related-pills"></div>
+          </div>
+          <div class="modal-actions">
+            <a id="download-btn" class="btn btn-primary" href="#" download>Tải tệp gốc</a>
+            <a id="open-raw-btn" class="btn" href="#" target="_blank" rel="noopener">Mở trong tab mới</a>
+            <button id="copy-path-btn" class="btn" type="button">Sao chép đường dẫn</button>
+            <button id="copy-link-btn" class="btn" type="button">Sao chép link chia sẻ</button>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -50,6 +50,7 @@
     filtered: [],
     byPath: new Map(),
     mobGroupMap: new Map(),
+    effGroupMap: new Map(),
     byNameGroupMap: new Map(),
 
     category: 'all',
@@ -115,11 +116,12 @@
       const [catIdx, numId, name, relPath, bytes, width, height] = row;
       const cat = cats[catIdx] || { key: 'unknown', label: 'Unknown', kind: 'image' };
       const encoded = encodePath(relPath);
+      const kind = relPath.toLowerCase().endsWith('.png') ? 'image' : cat.kind;
       const item = {
         idx,
         catKey: cat.key,
         catLabel: cat.label,
-        kind: cat.kind,
+        kind,
         id: numId,
         name,
         path: relPath,
@@ -138,6 +140,11 @@
       if ((cat.key === 'MonsterImage' || cat.key === 'MonsterData' || cat.key === 'MonsterFrame') && numId !== null) {
         if (!state.mobGroupMap.has(numId)) state.mobGroupMap.set(numId, []);
         state.mobGroupMap.get(numId).push(item);
+      }
+
+      if ((cat.key === 'EffectImage' || cat.key === 'EffectData') && numId !== null) {
+        if (!state.effGroupMap.has(numId)) state.effGroupMap.set(numId, []);
+        state.effGroupMap.get(numId).push(item);
       }
 
       if (cat.key === 'ImgByName') {
@@ -163,11 +170,21 @@
       }
     }
 
+    // Attach paired EffectImage URLs onto EffectData for thumbnail previews
+    for (const group of state.effGroupMap.values()) {
+      const imgItem = group.find((it) => it.catKey === 'EffectImage');
+      if (imgItem) {
+        for (const it of group) {
+          if (it.kind !== 'image') it.pairedUrl = imgItem.url;
+        }
+      }
+    }
+
     for (const frames of state.byNameGroupMap.values()) {
       frames.sort((a, b) => (a.byNameFrame ?? 0) - (b.byNameFrame ?? 0));
     }
 
-    els.statsSummary.textContent = `${data.totalItems.toLocaleString('vi-VN')} tệp · ${formatBytes(data.totalBytes)} · Zoom x${data.zoom || 1}`;
+    els.statsSummary.textContent = `${data.totalItems.toLocaleString('vi-VN')} tệp · ${formatBytes(data.totalBytes)} · Full Zoom x${data.zoom || 1} (Server + Client JAR)`;
   }
 
   function renderTabs() {
@@ -348,13 +365,21 @@
         .map((it, offset) => {
           const absIdx = start + offset;
           const dimText = it.kind === 'image' ? (it.width ? `${it.width}×${it.height}` : 'PNG') : 'BIN';
+          const binTag =
+            it.catKey === 'MonsterFrame'
+              ? 'FRAME'
+              : it.catKey === 'EffectData'
+                ? 'EFF DATA'
+                : it.catKey === 'ClientData'
+                  ? 'MAP/FONT'
+                  : 'DATA';
           let mediaHtml;
           if (it.kind === 'image') {
             mediaHtml = `<img src="${it.url}" alt="${escapeHtml(it.name)}" loading="lazy" decoding="async" />`;
           } else if (it.pairedUrl) {
-            mediaHtml = `<img class="paired-dim" src="${it.pairedUrl}" alt="${escapeHtml(it.name)}" loading="lazy" decoding="async" /><div class="bin-badge-center">${it.catKey === 'MonsterFrame' ? 'FRAME' : 'DATA'}<br/><span>${formatBytes(it.bytes)}</span></div>`;
+            mediaHtml = `<img class="paired-dim" src="${it.pairedUrl}" alt="${escapeHtml(it.name)}" loading="lazy" decoding="async" /><div class="bin-badge-center">${binTag}<br/><span>${formatBytes(it.bytes)}</span></div>`;
           } else {
-            mediaHtml = `<div class="bin-badge-center">${it.catKey === 'MonsterFrame' ? 'FRAME' : 'DATA'}<br/><span>${formatBytes(it.bytes)}</span></div>`;
+            mediaHtml = `<div class="bin-badge-center">${binTag}<br/><span>${formatBytes(it.bytes)}</span></div>`;
           }
           const subText = it.id !== null ? `#${it.id} · ${formatBytes(it.bytes)}` : `${formatBytes(it.bytes)}`;
           return `
@@ -504,7 +529,7 @@
     els.nextBtn.disabled = filteredIdx >= state.filtered.length - 1;
 
     els.downloadBtn.href = item.url;
-    els.downloadBtn.download = item.name;
+    els.downloadBtn.download = item.name.replace(/\//g, '_');
     els.openRawBtn.href = item.url;
 
     const metaRows = [
@@ -527,6 +552,8 @@
       related = state.byNameGroupMap.get(item.byNamePrefix) || [];
     } else if (item.id !== null && (item.catKey === 'MonsterImage' || item.catKey === 'MonsterData' || item.catKey === 'MonsterFrame')) {
       related = state.mobGroupMap.get(item.id) || [];
+    } else if (item.id !== null && (item.catKey === 'EffectImage' || item.catKey === 'EffectData')) {
+      related = state.effGroupMap.get(item.id) || [];
     }
 
     if (item.kind === 'image') {
@@ -571,7 +598,9 @@
       els.relatedBox.classList.remove('hidden');
       els.relatedTitle.textContent = item.byNamePrefix
         ? `Các frame của "${item.byNamePrefix}" (${related.length})`
-        : `Tài nguyên Monster #${item.id}`;
+        : item.catKey === 'EffectImage' || item.catKey === 'EffectData'
+          ? `Tài nguyên Effect #${item.id}`
+          : `Tài nguyên Monster #${item.id}`;
       els.relatedPills.innerHTML = related
         .map((rel) => {
           const label = item.byNamePrefix ? `Frame ${rel.byNameFrame}` : rel.name;
